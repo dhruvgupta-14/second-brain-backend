@@ -3,12 +3,14 @@ import { WatchEntry, watchTitle } from '../src/models/watch.js';
 import { normalizeWatchEntry as change, watchResource as resource } from '../src/resources/watchlist.js';
 
 describe('watchlist', () => {
-  it('excludes cover bytes from list responses and rejects unsupported files', () => {
-    expect(resource.updateSchema.safeParse({ cover:'not an image' }).success).toBe(false);
-    expect(resource.decorate([{ cover:'bytes', hasCover:true }])).toEqual([{ hasCover:true }]);
-    expect(change({ cover:null }).hasCover).toBe(false);
-    expect(change({ title:'Edited' })).not.toHaveProperty('hasCover');
+  it('only accepts manual fields, even from older clients', () => {
+    const old = { title:'Example', type:'SERIES', season:2, episodes:10, cover:'bytes', hasCover:true, tmdb:{ id:1 } };
+    expect(resource.createSchema.parse(old)).toEqual({ title:'Example', type:'SERIES', season:2, episodes:10 });
+    expect(resource.updateSchema.safeParse({ cover:'bytes' }).success).toBe(false);
+    for (const field of ['tmdb', 'cover', 'hasCover'])
+      expect(WatchEntry.schema.path(field).options.select).toBe(false);
   });
+
   it('preserves legacy completions without inventing seasons', () => {
     const old = { title:'Dark', type:'SERIES', status:'WATCHED', watchedOn:'2025-02-03', rating:4 };
     expect(change({ notes:'Updated' }, old)).toMatchObject({ watchedOn:old.watchedOn, progress:0 });
@@ -33,9 +35,8 @@ describe('watchlist', () => {
     expect(() => change({ status:'WATCHED', watchedOn:'2026-01-01' }, next)).toThrow();
   });
 
-  it('rejects invalid numbers, dates and arbitrary remote poster paths', () => {
-    for (const patch of [{season:-1},{episodes:0},{progress:1.5},{startedOn:'2024-02-31'},
-      {tmdb:{id:1,kind:'tv',poster:'https://example.org/x.jpg'}}])
+  it('rejects invalid numbers and dates', () => {
+    for (const patch of [{season:-1},{episodes:0},{progress:1.5},{startedOn:'2024-02-31'}])
       expect(resource.updateSchema.safeParse(patch).success).toBe(false);
   });
 

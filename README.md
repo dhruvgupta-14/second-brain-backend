@@ -151,13 +151,9 @@ See the client README: set the Render address in `vercel.json` and deploy.
 - Settings exports regular data in plaintext. Back up the encrypted vault separately in **Passwords**.
 - Changing the sign-in password signs out other devices. Change the vault master password separately inside the vault.
 
-### Watchlist catalog
+### Watchlist
 
-Set the optional `TMDB_READ_ACCESS_TOKEN` in the backend environment locally and on Render. Use a TMDB API Read Access Token without a Bearer prefix. Only the authenticated catalog endpoints contact TMDB. Manual tracking and custom covers work without a token.
-
-Season numbers and TMDB metadata are optional. Existing entries require no migration. Series use a separate record for each season or rewatch. Progress increments are credited on the local day supplied by the client. On completion the remaining episodes are credited to the completion date. Corrections remove the most recently logged episodes first.
-
-Custom JPEG posters are compressed by the client, included in ordinary JSON exports and served via authenticated requests. Never include the token in frontend configuration.
+Enter titles, season numbers, episode totals and runtimes manually. Seasons are grouped by title, ignoring case. Existing entries require no migration. Each season or rewatch has a separate record. The client supplies the local date for episode increments. Completing a season credits the remaining episodes to the completion date. Corrections remove the most recently logged episodes first.
 
 ### Vault deployment and security
 

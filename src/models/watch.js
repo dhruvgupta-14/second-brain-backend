@@ -26,15 +26,10 @@ const watchEntrySchema = new Schema(
     favorite: Boolean,
     review: String,
     rewatch: Boolean,
-    hasCover: Boolean,
-    cover: { type:String, select:false, maxlength:160000 },
-    tmdb: {
-      type: new Schema({
-        id: Number, kind: String, poster: String, seasonPoster: String, year: Number,
-        language: String, genres: [String], overview: String, score: Number, seasons: Number, seasonYear: Number,
-      }, { _id: false }),
-      default: null,
-    },
+    // Never load legacy artwork on existing records. No data migration is required.
+    cover: { type: String, select: false },
+    hasCover: { type: Boolean, select: false },
+    tmdb: { type: Schema.Types.Mixed, select: false },
     rating: { type: Number, default: null, min: 1, max: 5 },
     notes: { type: String, default: null, maxlength: 10_000 },
   },

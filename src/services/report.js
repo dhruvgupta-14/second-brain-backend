@@ -30,7 +30,6 @@ export function recordViewing(item, add) {
       add(date,'rated');
       add(date,'ratingSum',item.rating);
     }
-    for (const genre of new Set(item.tmdb?.genres)) add(date, 'genre:' + genre);
   }
   if (item.type === 'SERIES') {
     for (const row of item.episodeLog ?? []) {
@@ -41,11 +40,7 @@ export function recordViewing(item, add) {
 }
 export function report(range, counts, habits, logs) {
   const days = [];
-  const genres = new Map();
   for (let date = range.from; date <= range.to; date = addDays(date, 1)) {
-    for (const [key,count] of Object.entries(counts.get(date) ?? {})) {
-      if (key.startsWith('genre:')) genres.set(key.slice(6), (genres.get(key.slice(6)) || 0) + count);
-    }
     const values = Object.fromEntries(metrics.map((key) => [key, counts.get(date)?.[key] ?? 0]));
     days.push({ date, ...values, target:0, met:0 });
   }
@@ -80,6 +75,5 @@ export function report(range, counts, habits, logs) {
   totals.averageSleep = totals.sleepDays ? Math.round(totals.sleep / totals.sleepDays) : null;
   totals.consistency = sum('target') ? Math.round(100 * sum('met') / sum('target')) : null;
   totals.averageRating = totals.rated ? Math.round(10 * totals.ratingSum / totals.rated) / 10 : null;
-  const topGenre = [...genres].sort((a,b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null;
-  return { ...range, days, totals, topGenre };
+  return { ...range, days, totals };
 }

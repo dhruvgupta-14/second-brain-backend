@@ -33,7 +33,7 @@ export async function buildReport(input) {
   const range = () => trusted({ $gte:from, $lte:to });
   async function viewing() {
     const rows = WatchEntry.find({ $or:[{ watchedOn:range() }, { 'episodeLog.date':range() }] })
-      .select('type season status watchedOn rating runtime episodeLog tmdb.genres').lean().cursor();
+      .select('type season status watchedOn rating runtime episodeLog').lean().cursor();
     for await (const row of rows) recordViewing(row, add);
   }
   async function stamped(model, key, field, filter = {}) {

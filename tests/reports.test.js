@@ -12,10 +12,10 @@ it('credits episode dates separately from completed seasons, movies and legacy t
   recordViewing({ ...done, type:'SERIES', season:2, rating:5, runtime:30,
     episodeLog:[{ date:'2026-01-31', count:3 }, { date:done.watchedOn, count:1 }] }, add);
   recordViewing({ ...done, type:'SERIES' }, add);
-  recordViewing({ ...done, type:'MOVIE', rating:4, runtime:80, tmdb:{ genres:['Drama'] } }, add);
+  recordViewing({ ...done, type:'MOVIE', rating:4, runtime:80 }, add);
   const day = (date) => report({ from:date, to:date }, counts, [], new Map());
   expect(day('2026-01-31').totals).toMatchObject({ episodes:3, watchMinutes:90, watched:0 });
-  expect(day(done.watchedOn)).toMatchObject({ topGenre:'Drama', totals:{
+  expect(day(done.watchedOn)).toMatchObject({ totals:{
     episodes:1, watchMinutes:110, seasons:1, watched:3, movies:1, averageRating:4.5,
   } });
 });

@@ -8,7 +8,6 @@ const required = (what = 'is required') => z.string().min(1, what);
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  TMDB_READ_ACCESS_TOKEN: z.string().trim().optional(),
   MONGODB_URL: required(),
   SESSION_SECRET: z.string().min(32, 'must be at least 32 characters'),
   // Origin(s) the browser app is served from. Comma-separate to allow several.
@@ -60,7 +59,6 @@ export const env = {
   isProduction,
   isTest: raw.NODE_ENV === 'test',
   port: raw.PORT,
-  tmdbToken: raw.TMDB_READ_ACCESS_TOKEN,
   mongoUrl: raw.MONGODB_URL,
   sessionSecret: raw.SESSION_SECRET,
   initialPassword: raw.INITIAL_PASSWORD,
