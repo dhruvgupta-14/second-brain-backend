@@ -11,6 +11,7 @@ import { sleepResource } from '../resources/sleep.js';
 import { taskResource } from '../resources/tasks.js';
 import { termResource } from '../resources/terms.js';
 import { watchResource } from '../resources/watchlist.js';
+import { catalogRouter } from './catalog.js';
 import { sendOk } from '../utils/response.js';
 import { areasRouter } from './areas.routes.js';
 import { authRouter } from './auth.routes.js';
@@ -67,6 +68,7 @@ export function apiRouter(limiters) {
   router.use('/terms', requireAuth, crudRouter(termResource));
   router.use('/sleep', requireAuth, crudRouter(sleepResource));
   router.use('/watchlist', requireAuth, crudRouter(watchResource));
+  router.use('/catalog', requireAuth, catalogRouter());
   router.use('/expenses', requireAuth, expensesRouter());
   router.use('/budgets', requireAuth, crudRouter(budgetResource));
   router.use('/food', requireAuth, crudRouter(foodResource));
