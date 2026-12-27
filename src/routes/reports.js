@@ -14,7 +14,7 @@ import { localClock, timeZone } from '../utils/schedule.js';
 import { addDays, parseDay } from '../utils/dates.js';
 import { sendOk } from '../utils/response.js';
 import { trusted } from '../lib/filters.js';
-import { periods, report } from '../services/report.js';
+import { periods, report, recordViewing } from '../services/report.js';
 
 const query = z.object({ date:day, today:day, zone:timeZone, unit:z.enum(['week','month','year']) })
   .refine((q) => q.date <= q.today && q.date >= '1001-01-01', 'Select a past or current period.');
@@ -31,6 +31,11 @@ export async function buildReport(input) {
     day[key] = (day[key] || 0) + value;
   }
   const range = () => trusted({ $gte:from, $lte:to });
+  async function viewing() {
+    const rows = WatchEntry.find({ $or:[{ watchedOn:range() }, { 'episodeLog.date':range() }] })
+      .select('type season status watchedOn rating runtime episodeLog tmdb.genres').lean().cursor();
+    for await (const row of rows) recordViewing(row, add);
+  }
   async function stamped(model, key, field, filter = {}) {
     const rows = model.find({ ...filter, [field]:trusted({ $gte:parseDay(addDays(from,-1)), $lt:parseDay(addDays(to,2)) }) })
       .select(field).lean().cursor();
@@ -51,7 +56,7 @@ export async function buildReport(input) {
     stamped(Term,'terms','createdAt'), stamped(Item,'saved','createdAt',{ deletedAt:null }),
     dated(Expense,'expenses','date',{},'$amountPaise'), dated(Income,'income','date',{},'$amountPaise'),
     dated(SleepSession,'sleep','sleepDate',{}, { $divide:[{ $subtract:['$endAt','$startAt'] },60000] }),
-    dated(JournalEntry,'journal','date'), dated(WatchEntry,'watched','watchedOn',{ status:'WATCHED' }),
+    dated(JournalEntry,'journal','date'), viewing(),
   ]);
   const logs = new Map();
   for (const h of habits) h.startDate ||= clock(h.createdAt).date;

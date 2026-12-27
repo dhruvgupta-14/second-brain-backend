@@ -15,10 +15,37 @@ export function periods({ unit, date, today }) {
     previous:{ from:previous.toString(), to:until.toString() } };
 }
 
-const metrics = ['tasks','goals','expenses','income','sleep','terms','watched','journal','saved','habits'];
+const metrics = ['tasks','goals','expenses','income','sleep','terms','watched','journal','saved','habits',
+  'movies','seasons','standups','episodes','watchMinutes','rated','ratingSum'];
+
+export function recordViewing(item, add) {
+  if (item.status === 'WATCHED' && item.watchedOn) {
+    const date = item.watchedOn;
+    add(date, 'watched');
+    if (item.type === 'MOVIE') add(date,'movies');
+    if (item.type === 'STANDUP') add(date,'standups');
+    if (item.type === 'SERIES' && item.season > 0) add(date,'seasons');
+    if (item.type !== 'SERIES' && item.runtime) add(date,'watchMinutes', item.runtime);
+    if (item.rating) {
+      add(date,'rated');
+      add(date,'ratingSum',item.rating);
+    }
+    for (const genre of new Set(item.tmdb?.genres)) add(date, 'genre:' + genre);
+  }
+  if (item.type === 'SERIES') {
+    for (const row of item.episodeLog ?? []) {
+      add(row.date, 'episodes', row.count);
+      if (item.runtime) add(row.date, 'watchMinutes', row.count * item.runtime);
+    }
+  }
+}
 export function report(range, counts, habits, logs) {
   const days = [];
+  const genres = new Map();
   for (let date = range.from; date <= range.to; date = addDays(date, 1)) {
+    for (const [key,count] of Object.entries(counts.get(date) ?? {})) {
+      if (key.startsWith('genre:')) genres.set(key.slice(6), (genres.get(key.slice(6)) || 0) + count);
+    }
     const values = Object.fromEntries(metrics.map((key) => [key, counts.get(date)?.[key] ?? 0]));
     days.push({ date, ...values, target:0, met:0 });
   }
@@ -52,5 +79,7 @@ export function report(range, counts, habits, logs) {
   totals.sleepDays = days.filter((r) => r.sleep > 0).length;
   totals.averageSleep = totals.sleepDays ? Math.round(totals.sleep / totals.sleepDays) : null;
   totals.consistency = sum('target') ? Math.round(100 * sum('met') / sum('target')) : null;
-  return { ...range, days, totals };
+  totals.averageRating = totals.rated ? Math.round(10 * totals.ratingSum / totals.rated) / 10 : null;
+  const topGenre = [...genres].sort((a,b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null;
+  return { ...range, days, totals, topGenre };
 }
