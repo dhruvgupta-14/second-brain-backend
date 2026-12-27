@@ -9,6 +9,12 @@ const mock = (data) => vi.stubGlobal('fetch', vi.fn(async () => Response.json(da
 afterEach(() => vi.unstubAllGlobals());
 
 describe('catalog', () => {
+  it('retries a reset connection once', async () => {
+    mock({results:[]});
+    fetch.mockRejectedValueOnce({ cause:{ code:'ECONNRESET' } });
+    await request(app()).get('/search?q=test').expect(200);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
   it('encodes queries, omits people and keeps the credential out of responses', async () => {
     mock({results:[{id:3,media_type:'person'}, {id:4,name:'A & B',media_type:'tv',poster_path:'/abc.jpg'}]});
     const r = await request(app()).get('/search?q=A%20%26%20B').expect(200);

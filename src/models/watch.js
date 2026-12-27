@@ -26,6 +26,8 @@ const watchEntrySchema = new Schema(
     favorite: Boolean,
     review: String,
     rewatch: Boolean,
+    hasCover: Boolean,
+    cover: { type:String, select:false, maxlength:160000 },
     tmdb: {
       type: new Schema({
         id: Number, kind: String, poster: String, seasonPoster: String, year: Number,

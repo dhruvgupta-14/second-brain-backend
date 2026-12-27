@@ -13,9 +13,15 @@ const unavailable = () => new AppError(503, 'CATALOG_OFFLINE', 'TMDB is unavaila
 async function request(path, token) {
   if (!token) throw new AppError(503, 'CATALOG_DISABLED', 'TMDB is not configured. Manual entry is available.');
   try {
-    const response = await fetch('https://api.themoviedb.org/3/' + path, {
+    const options = {
       headers: { Authorization: 'Bearer ' + token, Accept:'application/json' },
       signal: AbortSignal.timeout(8000), redirect:'error',
+    };
+    // Retry an interrupted GET within the original deadline, never a provider rejection.
+    const get = () => fetch('https://api.themoviedb.org/3/' + path, options);
+    const response = await get().catch((error) => {
+      if (!['ECONNRESET', 'UND_ERR_SOCKET'].includes(error.cause?.code)) throw error;
+      return get();
     });
     if (response.status === 401 || response.status === 403)
       throw new AppError(503, 'CATALOG_AUTH', 'Check the TMDB read token on the server.');

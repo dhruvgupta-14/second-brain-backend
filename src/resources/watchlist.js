@@ -4,6 +4,9 @@ import { WATCH_STATUSES, WATCH_TYPES, WatchEntry } from '../models/watch.js';
 import { serverToday } from '../utils/dates.js';
 import { day, nameField, partialNonEmpty, searchText, shortText } from '../validators/common.js';
 import { Errors } from '../utils/errors.js';
+import { idParams } from '../validators/common.js';
+import { validate } from '../middleware/validate.js';
+import { Router } from 'express';
 
 const poster = z.string().regex(/^\/[\w-]{1,128}\.(jpg|png|webp)$/i).nullish();
 export const metadata = z.object({
@@ -29,6 +32,8 @@ const fields = {
   favorite: z.boolean().optional(),
   review: shortText(4000).nullish(),
   rewatch: z.boolean().optional(),
+  cover: z.string().max(160000).regex(/^\/9j\/[A-Za-z0-9+/]+={0,2}$/)
+    .refine((s) => Buffer.from(s, 'base64').subarray(-2).toString('hex') === 'ffd9', 'Invalid JPEG.').nullish(),
   rating: z.number().int().min(1).max(5).nullish(),
   notes: shortText(10_000).nullish(),
 };
@@ -53,6 +58,7 @@ function episodeHistory(log, progress, date) {
 
 export function normalizeWatchEntry(patch, existing) {
   const { progressOn, ...out } = patch;
+  if (Object.hasOwn(out, 'cover')) out.hasCover = Boolean(out.cover);
   const item = { status: 'WATCHLIST', ...existing, ...out };
   const series = item.type === 'SERIES';
   const watched = item.status === 'WATCHED';
@@ -96,6 +102,7 @@ async function prepare(patch, existing) {
 
 export const watchResource = {
   name: 'Watchlist item',
+  decorate: (docs) => docs.map(({ cover, ...doc }) => doc),
   model: WatchEntry,
   createSchema: z.object(fields),
   updateSchema: partialNonEmpty(fields),
@@ -116,4 +123,15 @@ export const watchResource = {
   beforeCreate: (data) => prepare(data, null),
   beforeUpdate: (_id, patch, existing) => prepare(patch, existing),
 };
+
+// Serve compressed personal artwork only to the signed-in owner. Lists omit image bytes.
+export function watchCoverRouter() {
+  const router = Router();
+  router.get('/:id/cover', validate({ params:idParams }), async (_req, res) => {
+    const row = await WatchEntry.findById(res.locals.params.id).select('cover').lean();
+    if (!row?.cover) throw Errors.notFound('Poster');
+    res.type('image/jpeg').send(Buffer.from(row.cover, 'base64'));
+  });
+  return router;
+}
 

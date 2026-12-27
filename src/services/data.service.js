@@ -85,7 +85,11 @@ const COLLECTIONS = {
 /** Full JSON backup, including items in the trash. Uploaded files are referenced by URL. */
 export async function exportAllJson() {
   const entries = await Promise.all(
-    Object.entries(COLLECTIONS).map(async ([key, model]) => [key, serialize(await model.find({}).lean())]),
+    Object.entries(COLLECTIONS).map(async ([key, model]) => {
+      const query = model.find({});
+      if (model === WatchEntry) query.select('+cover');
+      return [key, serialize(await query.lean())];
+    }),
   );
   return { app: 'second-brain', version: 1, exportedAt: new Date().toISOString(), data: Object.fromEntries(entries) };
 }

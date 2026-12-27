@@ -3,6 +3,12 @@ import { WatchEntry, watchTitle } from '../src/models/watch.js';
 import { normalizeWatchEntry as change, watchResource as resource } from '../src/resources/watchlist.js';
 
 describe('watchlist', () => {
+  it('excludes cover bytes from list responses and rejects unsupported files', () => {
+    expect(resource.updateSchema.safeParse({ cover:'not an image' }).success).toBe(false);
+    expect(resource.decorate([{ cover:'bytes', hasCover:true }])).toEqual([{ hasCover:true }]);
+    expect(change({ cover:null }).hasCover).toBe(false);
+    expect(change({ title:'Edited' })).not.toHaveProperty('hasCover');
+  });
   it('preserves legacy completions without inventing seasons', () => {
     const old = { title:'Dark', type:'SERIES', status:'WATCHED', watchedOn:'2025-02-03', rating:4 };
     expect(change({ notes:'Updated' }, old)).toMatchObject({ watchedOn:old.watchedOn, progress:0 });
