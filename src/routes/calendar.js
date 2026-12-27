@@ -32,7 +32,7 @@ import { SavingsGoal } from '../resources/savings.js';
 import { Course } from '../resources/learning.js';
 import { Person } from '../resources/people.js';
 import { Trip } from '../resources/travel.js';
-import { WatchEntry } from '../models/watch.js';
+import { WatchEntry, watchTitle } from '../models/watch.js';
 
 export const calendarQuery = z.object({
   from: day, to: day,
@@ -91,8 +91,8 @@ export async function calendarEvents({ from, to, zone }) {
     SleepSession.find({ sleepDate: range() }).select('sleepDate startAt endAt label').lean().then((rows) =>
       rows.forEach((r) => add('sleep', r._id, r.sleepDate, r.label || 'Woke up', '/sleep?date=' + r.sleepDate + '&edit=' + r._id,
         logged(r.sleepDate, r.endAt), Math.round((r.endAt - r.startAt) / 60000) + ' min'))),
-    WatchEntry.find({ watchedOn: range(), status: 'WATCHED' }).select('title watchedOn updatedAt').lean().then((rows) =>
-      rows.forEach((r) => add('watch', r._id, r.watchedOn, r.title, '/watchlist?status=WATCHED&edit=' + r._id, logged(r.watchedOn, r.updatedAt)))),
+    WatchEntry.find({ watchedOn: range(), status: 'WATCHED' }).select('title type season watchedOn updatedAt').lean().then((rows) =>
+      rows.forEach((r) => add('watch', r._id, r.watchedOn, watchTitle(r), '/watchlist?status=WATCHED&edit=' + r._id, logged(r.watchedOn, r.updatedAt)))),
     Item.find({ createdAt: instants(), deletedAt: null }).select('title createdAt').lean().then((rows) =>
       rows.forEach((r) => stamped('saved', r, r.title, '/library?item=' + r._id, r.createdAt))),
     Term.find({ createdAt: instants() }).select('term createdAt').lean().then((rows) =>

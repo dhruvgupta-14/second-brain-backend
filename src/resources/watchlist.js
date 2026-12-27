@@ -3,23 +3,93 @@ import { combine, textFilter } from '../lib/filters.js';
 import { WATCH_STATUSES, WATCH_TYPES, WatchEntry } from '../models/watch.js';
 import { serverToday } from '../utils/dates.js';
 import { day, nameField, partialNonEmpty, searchText, shortText } from '../validators/common.js';
+import { Errors } from '../utils/errors.js';
+
+const poster = z.string().regex(/^\/[\w-]{1,128}\.(jpg|png|webp)$/i).nullish();
+export const metadata = z.object({
+  id: z.int().positive(), kind: z.enum(['tv', 'movie']), poster, seasonPoster: poster,
+  year: z.int().min(1800).max(9999).nullish(), language: shortText(16).nullish(),
+  genres: z.array(shortText(80)).max(30).optional(), overview: shortText(4000).nullish(),
+  score: z.number().min(0).max(10).nullish(), seasons: z.int().nonnegative().nullish(),
+});
 
 const fields = {
   title: nameField('title', 240),
   type: z.enum(WATCH_TYPES).optional(),
   status: z.enum(WATCH_STATUSES).optional(),
   watchedOn: day.nullish(),
+  startedOn: day.nullish(),
+  progressOn: day.optional(),
+  season: z.int().min(0).max(9999).nullish(),
+  episodes: z.int().min(1).max(100000).nullish(),
+  progress: z.int().min(0).max(100000).optional(),
+  runtime: z.int().min(1).max(10080).nullish(),
+  tmdb: metadata.nullish(),
+  platform: shortText(80).nullish(),
+  favorite: z.boolean().optional(),
+  review: shortText(4000).nullish(),
+  rewatch: z.boolean().optional(),
   rating: z.number().int().min(1).max(5).nullish(),
   notes: shortText(10_000).nullish(),
 };
 
+// Increasing progress adds only the new episodes. Corrections undo latest logs first.
+function episodeHistory(log, progress, date) {
+  const rows = (log ?? []).map(({ date, count }) => ({ date, count }));
+  let delta = progress - rows.reduce((sum, row) => sum + row.count, 0);
+  if (delta > 0) {
+    if (rows.at(-1)?.date === date) rows.at(-1).count += delta;
+    else rows.push({ date, count: delta });
+  }
+  while (delta < 0 && rows.length) {
+    const row = rows.at(-1);
+    const removed = Math.min(-delta, row.count);
+    row.count -= removed;
+    delta += removed;
+    if (!row.count) rows.pop();
+  }
+  return rows;
+}
+
 export function normalizeWatchEntry(patch, existing) {
-  const out = { ...patch };
-  const status = out.status ?? existing?.status ?? 'WATCHLIST';
-  if (status === 'WATCHED') out.watchedOn ??= existing?.watchedOn ?? serverToday();
+  const { progressOn, ...out } = patch;
+  const item = { status: 'WATCHLIST', ...existing, ...out };
+  const series = item.type === 'SERIES';
+  const watched = item.status === 'WATCHED';
+  if (watched) out.watchedOn = item.watchedOn ?? progressOn ?? serverToday();
   else {
     out.watchedOn = null;
     out.rating = null;
+  }
+  if (item.status === 'WATCHLIST') out.startedOn = null;
+  if (watched && item.startedOn && item.startedOn > out.watchedOn)
+    throw Errors.validation({ startedOn: ['Start date must be on or before completion.'] });
+  if (!series) {
+    out.season = out.episodes = null;
+    if (item.tmdb?.seasonPoster) out.tmdb = { ...item.tmdb, seasonPoster: null };
+  }
+  out.progress = !series || item.status === 'WATCHLIST' ? 0 :
+    watched && item.episodes ? item.episodes : item.progress ?? 0;
+  if (item.episodes && out.progress > item.episodes)
+    throw Errors.validation({ progress: ['Progress cannot exceed the episode count.'] });
+  const loggedOn = watched ? out.watchedOn : progressOn ?? serverToday();
+  out.episodeLog = episodeHistory(existing?.episodeLog, out.progress, loggedOn);
+  if (out.episodeLog.some((row) => row.date < item.startedOn || (watched && row.date > out.watchedOn)))
+    throw Errors.validation({ progress: ['Episode dates must fall between start and completion.'] });
+  return out;
+}
+
+async function prepare(patch, existing) {
+  const out = normalizeWatchEntry(patch, existing);
+  const item = { ...existing, ...out };
+  const identityChanged = !existing || ['title', 'type', 'season'].some((key) =>
+    (item[key] ?? null) !== (existing[key] ?? null)) || item.tmdb?.id !== existing.tmdb?.id;
+  if (identityChanged || (existing.status === 'WATCHED' && item.status !== 'WATCHED')) {
+    const identity = item.tmdb ? { 'tmdb.id': item.tmdb.id, 'tmdb.kind': item.tmdb.kind } : { title: item.title };
+    const matches = await WatchEntry.find({ ...identity, type: item.type ?? 'MOVIE', season: item.season ?? null })
+      .collation({ locale: 'en', strength: 2 }).select('status').lean();
+    if (matches.some((m) => String(m._id) !== existing?.id && (!item.rewatch || m.status !== 'WATCHED')))
+      throw Errors.conflict('WATCH_DUPLICATE', 'Already saved. Open the existing entry or use Rewatch on a completed title.');
   }
   return out;
 }
@@ -41,9 +111,9 @@ export const watchResource = {
     q.status ? { status: q.status } : {},
     q.type ? { type: q.type } : {},
     q.month ? { watchedOn: new RegExp(`^${q.month}-`) } : {},
-    q.q ? textFilter(q.q, ['title', 'notes']) : {},
+    q.q ? textFilter(q.q, ['title', 'notes', 'review', 'platform']) : {},
   ),
-  beforeCreate: (data) => normalizeWatchEntry(data, null),
-  beforeUpdate: (_id, patch, existing) => normalizeWatchEntry(patch, existing),
+  beforeCreate: (data) => prepare(data, null),
+  beforeUpdate: (_id, patch, existing) => prepare(patch, existing),
 };
 

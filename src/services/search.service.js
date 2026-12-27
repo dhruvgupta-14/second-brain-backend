@@ -10,7 +10,7 @@ import { Item } from '../models/item.js';
 import { JournalEntry } from '../models/journal.js';
 import { SleepSession } from '../models/sleep.js';
 import { Term } from '../models/term.js';
-import { WatchEntry } from '../models/watch.js';
+import { WatchEntry, watchTitle } from '../models/watch.js';
 import { Decision } from '../resources/decisions.js';
 import { Countdown } from '../resources/countdowns.js';
 import { Reminder } from '../routes/reminders.js';
@@ -72,8 +72,8 @@ const sources = [
     href: (d) => `/sleep?date=${d.sleepDate}&edit=${d._id}`,
   },
   {
-    kind: 'watch', model: WatchEntry, fields: ['title', 'notes'],
-    title: (d) => d.title, body: (d) => d.notes,
+    kind: 'watch', model: WatchEntry, fields: ['title', 'notes', 'review', 'platform'],
+    title: watchTitle, body: (d) => d.review || d.notes,
     href: (d) => `/watchlist?status=${d.status}&edit=${d._id}`,
   },
   {
