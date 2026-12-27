@@ -31,7 +31,7 @@ const watchEntrySchema = new Schema(
     tmdb: {
       type: new Schema({
         id: Number, kind: String, poster: String, seasonPoster: String, year: Number,
-        language: String, genres: [String], overview: String, score: Number, seasons: Number,
+        language: String, genres: [String], overview: String, score: Number, seasons: Number, seasonYear: Number,
       }, { _id: false }),
       default: null,
     },

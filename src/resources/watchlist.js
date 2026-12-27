@@ -2,15 +2,16 @@ import { z } from 'zod';
 import { combine, textFilter } from '../lib/filters.js';
 import { WATCH_STATUSES, WATCH_TYPES, WatchEntry } from '../models/watch.js';
 import { serverToday } from '../utils/dates.js';
-import { day, nameField, partialNonEmpty, searchText, shortText } from '../validators/common.js';
+import { day, idParams, nameField, partialNonEmpty, searchText, shortText } from '../validators/common.js';
 import { Errors } from '../utils/errors.js';
-import { idParams } from '../validators/common.js';
+import { sendOk } from '../utils/response.js';
 import { validate } from '../middleware/validate.js';
 import { Router } from 'express';
 
 const poster = z.string().regex(/^\/[\w-]{1,128}\.(jpg|png|webp)$/i).nullish();
 export const metadata = z.object({
   id: z.int().positive(), kind: z.enum(['tv', 'movie']), poster, seasonPoster: poster,
+  seasonYear: z.int().min(1800).max(9999).nullish(),
   year: z.int().min(1800).max(9999).nullish(), language: shortText(16).nullish(),
   genres: z.array(shortText(80)).max(30).optional(), overview: shortText(4000).nullish(),
   score: z.number().min(0).max(10).nullish(), seasons: z.int().nonnegative().nullish(),
@@ -72,7 +73,8 @@ export function normalizeWatchEntry(patch, existing) {
     throw Errors.validation({ startedOn: ['Start date must be on or before completion.'] });
   if (!series) {
     out.season = out.episodes = null;
-    if (item.tmdb?.seasonPoster) out.tmdb = { ...item.tmdb, seasonPoster: null };
+    if (item.tmdb?.seasonPoster || item.tmdb?.seasonYear)
+      out.tmdb = { ...item.tmdb, seasonPoster:null, seasonYear:null };
   }
   out.progress = !series || item.status === 'WATCHLIST' ? 0 :
     watched && item.episodes ? item.episodes : item.progress ?? 0;
@@ -80,9 +82,23 @@ export function normalizeWatchEntry(patch, existing) {
     throw Errors.validation({ progress: ['Progress cannot exceed the episode count.'] });
   const loggedOn = watched ? out.watchedOn : progressOn ?? serverToday();
   out.episodeLog = episodeHistory(existing?.episodeLog, out.progress, loggedOn);
-  if (out.episodeLog.some((row) => row.date < item.startedOn || (watched && row.date > out.watchedOn)))
+  // Moving a completion date also moves the episodes credited on that date.
+  if (watched && existing?.watchedOn && existing.watchedOn !== out.watchedOn) {
+    for (const row of out.episodeLog) if (row.date === existing.watchedOn) row.date = out.watchedOn;
+  }
+  if (out.episodeLog.some((row) => (item.startedOn && row.date < item.startedOn) || (watched && row.date > out.watchedOn)))
     throw Errors.validation({ progress: ['Episode dates must fall between start and completion.'] });
   return out;
+}
+
+// Keep manual entries discoverable after linking a show. Distinct TMDB IDs can share a title.
+function sameTitle(item) {
+  const type = item.type ?? 'MOVIE';
+  if (!item.tmdb) return { type, title:item.title };
+  return { type, $or:[
+    { 'tmdb.id':item.tmdb.id, 'tmdb.kind':item.tmdb.kind },
+    { 'tmdb.id':null, title:item.title },
+  ] };
 }
 
 async function prepare(patch, existing) {
@@ -91,8 +107,7 @@ async function prepare(patch, existing) {
   const identityChanged = !existing || ['title', 'type', 'season'].some((key) =>
     (item[key] ?? null) !== (existing[key] ?? null)) || item.tmdb?.id !== existing.tmdb?.id;
   if (identityChanged || (existing.status === 'WATCHED' && item.status !== 'WATCHED')) {
-    const identity = item.tmdb ? { 'tmdb.id': item.tmdb.id, 'tmdb.kind': item.tmdb.kind } : { title: item.title };
-    const matches = await WatchEntry.find({ ...identity, type: item.type ?? 'MOVIE', season: item.season ?? null })
+    const matches = await WatchEntry.find({ ...sameTitle(item), season: item.season ?? null })
       .collation({ locale: 'en', strength: 2 }).select('status').lean();
     if (matches.some((m) => String(m._id) !== existing?.id && (!item.rewatch || m.status !== 'WATCHED')))
       throw Errors.conflict('WATCH_DUPLICATE', 'Already saved. Open the existing entry or use Rewatch on a completed title.');
@@ -124,9 +139,16 @@ export const watchResource = {
   beforeUpdate: (_id, patch, existing) => prepare(patch, existing),
 };
 
-// Serve compressed personal artwork only to the signed-in owner. Lists omit image bytes.
-export function watchCoverRouter() {
+export function watchExtrasRouter() {
   const router = Router();
+  router.get('/:id/seasons', validate({ params:idParams }), async (_req, res) => {
+    const item = await WatchEntry.findById(res.locals.params.id).lean();
+    if (item?.type !== 'SERIES') throw Errors.notFound('Series');
+    const rows = await WatchEntry.find(sameTitle(item)).collation({ locale:'en', strength:2 })
+      .sort({ season:1, watchedOn:1 }).select('season episodes progress watchedOn rating rewatch status -_id').lean();
+    sendOk(res, rows);
+  });
+  // Personal artwork is served only to the signed-in owner. Lists omit image bytes.
   router.get('/:id/cover', validate({ params:idParams }), async (_req, res) => {
     const row = await WatchEntry.findById(res.locals.params.id).select('cover').lean();
     if (!row?.cover) throw Errors.notFound('Poster');

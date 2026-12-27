@@ -25,6 +25,8 @@ describe('watchlist', () => {
     const end = change({ status:'WATCHED', watchedOn:'2026-02-01' }, next);
     expect(end.progress).toBe(4);
     expect(end.episodeLog[1].count).toBe(2);
+    const corrected = change({ watchedOn:'2026-01-31' }, { ...next, ...end });
+    expect(corrected.episodeLog.every((row) => row.date === '2026-01-31')).toBe(true);
     expect(change({ type:'MOVIE' }, next)).toMatchObject({ episodes:null, season:null, progress:0, episodeLog:[] });
     expect(change({ status:'WATCHLIST' }, next).episodeLog).toEqual([]);
     expect(() => change({ progress:5 }, next)).toThrow();
